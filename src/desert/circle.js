@@ -2,10 +2,10 @@
 // start. Plain geometry (nothing is drawn here), so it can be tested on its own.
 
 export const TAU = Math.PI * 2;
-export const RING_CHORD = 8.2; // metres between neighbours on a ring: the circles round two stones nearly touch
+export const RING_CHORD = 9.6; // metres between neighbours on a ring: room to walk between the circles round two stones
 export const RING_MIN = 8.5; // the smallest a ring gets, however few stones stand on it
 export const RING_FULL = 12; // stones on the first ring; any more stand on a ring outside it
-export const RING_GAP = 9.5; // metres from one ring out to the next
+export const RING_GAP = 10.5; // metres from one ring out to the next
 
 // How many stones stand on each ring, and how far out it is: [{ r, count }], inside first.
 export function ringPlan(n) {

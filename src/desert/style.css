@@ -33,13 +33,25 @@ body {
   -webkit-font-smoothing: antialiased;
   user-select: none;
   -webkit-user-select: none;
+  /* a phone must not blow small text up by itself, or flash grey under a finger */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+/* The page itself never zooms or drags: a pinch or a double tap belongs to the desert
+   (zoom the view, run), wherever on the screen it lands. A zoomed page is a blurred
+   canvas with the interface pushed off its edges. Lists and cards still scroll. */
+html {
+  touch-action: pan-x pan-y;
+  overscroll-behavior: none;
 }
 
 #scene {
   position: fixed;
   inset: 0;
-  width: 100vw;
-  height: 100vh;
+  /* the box the browser really shows: 100vh is taller than that while a phone's bars are up */
+  width: 100%;
+  height: 100%;
   display: block;
   touch-action: none;
   cursor: crosshair;
@@ -139,20 +151,71 @@ kbd {
   color: var(--ink-dim);
 }
 
-.panel {
+/* the one button the controls live behind */
+.menu-btn {
   position: absolute;
   top: max(20px, env(safe-area-inset-top));
+  right: 20px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--glass-strong);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--ink);
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  transition: background 0.2s ease, border-color 0.2s ease, opacity 0.4s ease;
+}
+.menu-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+.menu-btn:hover,
+.menu-btn.on {
+  background: rgba(255, 220, 180, 0.16);
+  border-color: rgba(255, 222, 180, 0.42);
+}
+.menu-btn:focus-visible {
+  outline: 2px solid var(--spice);
+  outline-offset: 2px;
+}
+/* the controls: shut until the button opens them */
+.panel {
+  position: absolute;
+  top: calc(max(20px, env(safe-area-inset-top)) + 50px);
   right: 20px;
   width: 268px;
   padding: 14px 14px 12px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--glass);
+  background: var(--glass-strong);
   backdrop-filter: blur(14px) saturate(1.2);
   -webkit-backdrop-filter: blur(14px) saturate(1.2);
   box-shadow: var(--shadow);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-8px);
+  transition: opacity 0.3s ease, transform 0.3s ease, visibility 0.3s;
+}
+.panel.open {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
   pointer-events: auto;
-  transition: opacity 0.4s ease, transform 0.4s ease;
+}
+.phone-only {
+  display: none !important;
 }
 .panel-row {
   display: grid;
@@ -267,6 +330,18 @@ input[type='range']::-moz-range-thumb {
   background: var(--glass);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.5s ease, visibility 0.5s;
+}
+.rhythm.show {
+  opacity: 1;
+  visibility: visible;
+}
+/* the prompt at a stone takes its place */
+body.at-stone .rhythm {
+  opacity: 0;
+  visibility: hidden;
 }
 .rhythm-head {
   display: flex;
@@ -342,7 +417,7 @@ input[type='range']::-moz-range-thumb {
 #toast {
   position: absolute;
   left: 50%;
-  bottom: calc(max(26px, env(safe-area-inset-bottom)) + 96px);
+  bottom: calc(max(26px, env(safe-area-inset-bottom)) + 108px);
   transform: translateX(-50%);
   max-width: min(80vw, 560px);
   font-family: var(--serif);
@@ -358,16 +433,18 @@ input[type='range']::-moz-range-thumb {
   opacity: 1;
 }
 
+/* the keys: listed at the foot of the controls */
 .keys {
-  position: absolute;
-  left: 28px;
-  bottom: max(24px, env(safe-area-inset-bottom));
   display: grid;
   gap: 6px;
-  font-size: 11px;
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid rgba(255, 222, 180, 0.12);
+  font-size: 10.5px;
   font-weight: 500;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   color: var(--ink-dim);
+  text-shadow: none;
 }
 
 /* ------------------------------------------------------------------ intro */
@@ -476,17 +553,6 @@ input[type='range']::-moz-range-thumb {
   border-color: rgba(255, 200, 140, 0.8);
   box-shadow: 0 0 40px rgba(255, 150, 60, 0.3);
 }
-.intro-actions button.ghost {
-  border-color: rgba(255, 222, 180, 0.22);
-  background: transparent;
-  color: var(--ink-dim);
-}
-.intro-actions button.ghost:hover {
-  color: var(--ink);
-  border-color: rgba(255, 200, 140, 0.6);
-  background: rgba(255, 190, 120, 0.08);
-  box-shadow: none;
-}
 .intro-actions button:focus-visible {
   outline: 2px solid var(--spice);
   outline-offset: 4px;
@@ -583,12 +649,13 @@ input[type='range']::-moz-range-thumb {
   position: absolute;
   top: var(--codex-top);
   left: 20px;
-  width: 300px;
-  max-height: calc(100vh - var(--codex-top) - 150px);
+  width: 252px;
+  max-height: calc(100vh - var(--codex-top) - 30px);
+  max-height: calc(100dvh - var(--codex-top) - 30px);
   display: flex;
   flex-direction: column;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--glass);
   backdrop-filter: blur(14px) saturate(1.2);
   -webkit-backdrop-filter: blur(14px) saturate(1.2);
@@ -597,12 +664,24 @@ input[type='range']::-moz-range-thumb {
   overflow: hidden;
   text-shadow: none;
 }
+/* shut, the index is one small pill: its name and how many stones are found */
+.codex.collapsed {
+  width: auto;
+  border-radius: 999px;
+}
+.codex.collapsed .codex-bar,
+.codex.collapsed .codex-links {
+  display: none;
+}
+.codex.collapsed .codex-head {
+  padding: 8px 14px;
+}
 .codex-head {
   display: flex;
   align-items: baseline;
   gap: 10px;
   width: 100%;
-  padding: 13px 14px 10px;
+  padding: 11px 12px 9px;
   border: 0;
   background: none;
   color: inherit;
@@ -653,7 +732,7 @@ input[type='range']::-moz-range-thumb {
 }
 .codex-bar {
   height: 2px;
-  margin: 0 14px 4px;
+  margin: 0 12px 4px;
   border-radius: 2px;
   background: rgba(255, 222, 180, 0.12);
   overflow: hidden;
@@ -679,8 +758,8 @@ input[type='range']::-moz-range-thumb {
   display: none;
 }
 .codex-group-label {
-  padding: 10px 8px 4px;
-  font-size: 9.5px;
+  padding: 8px 8px 3px;
+  font-size: 9px;
   font-weight: 600;
   letter-spacing: 0.3em;
   text-transform: uppercase;
@@ -708,11 +787,11 @@ input[type='range']::-moz-range-thumb {
   display: grid;
   grid-template-columns: 12px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   width: 100%;
-  padding: 6px 8px;
+  padding: 4px 7px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: 8px;
   background: none;
   color: var(--ink);
   font: inherit;
@@ -742,21 +821,21 @@ input[type='range']::-moz-range-thumb {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
-  line-height: 1.25;
+  line-height: 1.22;
 }
 .ci-org {
-  margin-top: 2px;
-  font-size: 10.5px;
+  margin-top: 1px;
+  font-size: 10px;
   letter-spacing: 0.08em;
   color: var(--ink-dim);
 }
 .ci-dir {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 10.5px;
+  gap: 5px;
+  font-size: 10px;
   letter-spacing: 0.04em;
   color: var(--ink-faint);
   font-variant-numeric: tabular-nums;
@@ -777,7 +856,7 @@ input[type='range']::-moz-range-thumb {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
-  padding: 8px 12px 10px;
+  padding: 6px 10px 9px;
   border-bottom: 1px solid rgba(255, 222, 180, 0.1);
 }
 .codex-links:empty {
@@ -813,6 +892,7 @@ input[type='range']::-moz-range-thumb {
   right: 20px;
   width: min(410px, calc(100vw - 40px));
   max-height: calc(100vh - max(20px, env(safe-area-inset-top)) - 20px);
+  max-height: calc(100dvh - max(20px, env(safe-area-inset-top)) - 20px);
   display: flex;
   flex-direction: column;
   border: 1px solid var(--line);
@@ -1042,10 +1122,122 @@ input[type='range']::-moz-range-thumb {
   background: rgba(255, 220, 180, 0.12);
   border-color: rgba(255, 222, 180, 0.38);
 }
-body.reading .panel {
+body.reading .panel,
+body.reading .menu-btn {
   opacity: 0;
   transform: translateY(-8px);
   pointer-events: none;
+}
+
+/* At a stone or a pad: its title, and a button to open its card. Nothing opens by itself. */
+.prompt {
+  position: absolute;
+  left: 50%;
+  bottom: max(26px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 10px 10px 10px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(22, 12, 6, 0.66);
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  box-shadow: var(--shadow);
+  text-shadow: none;
+  pointer-events: auto;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 12px);
+  transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.2, 0.7, 0.1, 1), visibility 0.35s;
+}
+.prompt.show {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+.prompt::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 18px;
+  right: 18px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--k, var(--spice)), transparent);
+}
+.pr-text {
+  min-width: 0;
+}
+.pr-kicker {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--k, var(--spice));
+}
+.pr-kicker > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pr-mark {
+  display: inline-flex;
+}
+.pr-mark .mark {
+  width: 9px;
+  height: 9px;
+  fill: var(--k);
+}
+.pr-title {
+  margin-top: 3px;
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 22px;
+  line-height: 1.12;
+  color: #fff3e2;
+}
+.pr-open {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 16px;
+  border: 1px solid rgba(255, 196, 107, 0.6);
+  border-radius: 999px;
+  background: rgba(255, 150, 70, 0.16);
+  color: #fff3dc;
+  font: 600 12.5px var(--ui);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+.pr-open:hover {
+  background: rgba(255, 160, 80, 0.3);
+  border-color: rgba(255, 210, 140, 0.85);
+}
+.pr-open:focus-visible {
+  outline: 2px solid var(--spice);
+  outline-offset: 2px;
+}
+.pr-open kbd {
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font: 600 10px var(--ui);
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--ink-dim);
+}
+body.mapping .prompt {
+  opacity: 0;
+  visibility: hidden;
 }
 
 /* formatted text and images in a dossier */
@@ -1146,8 +1338,9 @@ body.reading .panel {
 /* the placement editor (index.html?edit inside /management) */
 body.editing .codex,
 body.editing .panel,
+body.editing .menu-btn,
+body.editing .prompt,
 body.editing .rhythm,
-body.editing .keys,
 body.editing .brand,
 body.editing #toast,
 body.editing #wormsign {
@@ -1191,6 +1384,8 @@ body:not(.editing) .edit-label {
 .codex,
 .dossier,
 .panel,
+.menu-btn,
+.prompt,
 .brand {
   z-index: 2;
 }
@@ -1546,6 +1741,7 @@ body.reading .say {
 /* the card on the right stops above the minimap */
 .dossier {
   max-height: calc(100vh - max(20px, env(safe-area-inset-top)) - 200px);
+  max-height: calc(100dvh - max(20px, env(safe-area-inset-top)) - 200px);
 }
 body.editing .mapw,
 body.gaming .mapw {
@@ -1675,8 +1871,9 @@ body.gaming .mapw {
 body.gaming .codex,
 body.gaming .dossier,
 body.gaming .rhythm,
-body.gaming .keys,
 body.gaming .panel,
+body.gaming .menu-btn,
+body.gaming .prompt,
 body.gaming .brand,
 body.gaming #toast,
 body.gaming #wormsign {
@@ -1870,10 +2067,39 @@ body.mapping .playbtn {
 }
 
 /* ------------------------------------------------------------------ small screens */
-@media (max-width: 760px) {
-  .keys {
+/* A phone, upright or on its side, shows next to nothing until it's asked: the name, the
+   pill that opens the index, and the one button for everything else. The minimap and
+   the zoom buttons go (the map is in the menu; pinch to zoom), and so does the list of
+   keys. */
+@media (max-width: 760px), (max-height: 500px) and (orientation: landscape) {
+  .mapw,
+  .sub,
+  .panel .keys,
+  .buttons button kbd,
+  .pr-open kbd {
     display: none;
   }
+  .buttons .phone-only {
+    display: flex !important;
+  }
+  .buttons button:last-child {
+    grid-column: auto;
+  }
+  .buttons button {
+    justify-content: center;
+    padding: 12px 8px;
+    font-size: 13px;
+    touch-action: manipulation;
+  }
+  .menu-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .panel {
+    background: rgba(22, 12, 6, 0.86);
+  }
+}
+@media (max-width: 760px) {
   .brand {
     left: 16px;
   }
@@ -1882,41 +2108,43 @@ body.mapping .playbtn {
     letter-spacing: 0.3em;
   }
   .codex {
-    --codex-top: calc(max(16px, env(safe-area-inset-top)) + 52px);
+    --codex-top: calc(max(16px, env(safe-area-inset-top)) + 32px);
     left: 12px;
-    width: min(300px, calc(100vw - 24px - 104px));
+    width: min(280px, calc(100vw - 24px));
     max-height: 58vh;
+    max-height: 58dvh;
+    background: rgba(22, 12, 6, 0.8);
   }
-  /* the minimap sits in the top right corner on a phone, the zoom buttons under it */
-  .mapw {
+  .codex.collapsed {
+    background: var(--glass-strong);
+  }
+  .menu-btn {
     top: max(12px, env(safe-area-inset-top));
     right: max(12px, env(safe-area-inset-right));
-    bottom: auto;
-    flex-direction: column-reverse;
-    align-items: flex-end;
-    gap: 8px;
-  }
-  .minimap {
-    width: 92px;
-    height: 92px;
-  }
-  .zoom {
-    flex-direction: row;
-    gap: 8px;
-  }
-  .zoom button {
-    width: 42px;
-    height: 42px;
   }
   .playbtn {
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 174px);
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 16px);
     padding: 14px 24px;
     font-size: 15px;
   }
-  /* the walker is lifted above the card: keep the zoom buttons out of the way of it */
-  body.reading .zoom {
-    opacity: 0;
-    pointer-events: none;
+  .prompt {
+    left: 12px;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    max-width: none;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 10px 10px 16px;
+    transform: translateY(12px);
+  }
+  .prompt.show {
+    transform: none;
+  }
+  .pr-title {
+    font-size: 19px;
+  }
+  .pr-open {
+    padding: 13px 20px;
   }
   /* the card is a short sheet along the bottom, so the walker stays in sight above it;
      the grip or the chevron (or a swipe) opens it up */
@@ -1927,6 +2155,7 @@ body.mapping .playbtn {
     left: 0;
     width: auto;
     max-height: min(44vh, 380px);
+    max-height: min(44dvh, 380px);
     padding-bottom: env(safe-area-inset-bottom);
     border-width: 1px 0 0;
     border-radius: 18px 18px 0 0;
@@ -1999,9 +2228,6 @@ body.mapping .playbtn {
   body.reading #labels {
     opacity: 0;
   }
-  .codex.collapsed .codex-links {
-    display: none;
-  }
   .dossier h2 {
     margin: 6px 0 2px;
     font-size: 22px;
@@ -2023,13 +2249,12 @@ body.mapping .playbtn {
     padding: 8px 12px;
     touch-action: manipulation;
   }
-  body.reading .rhythm,
-  body.reading .panel {
+  body.reading .rhythm {
     opacity: 0;
     pointer-events: none;
   }
   #toast {
-    top: calc(max(16px, env(safe-area-inset-top)) + 160px);
+    top: calc(max(16px, env(safe-area-inset-top)) + 96px);
     bottom: auto;
     width: calc(100vw - 32px);
     font-size: 19px;
@@ -2042,39 +2267,15 @@ body.mapping .playbtn {
     padding-left: calc(22px + 0.3em);
     letter-spacing: 0.3em;
   }
-  /* phones: the controls fold into one row along the bottom so the desert gets the middle */
+  /* the controls drop down from their button */
   .panel {
-    right: 12px;
-    left: 12px;
-    top: auto;
-    bottom: max(12px, env(safe-area-inset-bottom));
-    width: auto;
-    padding: 6px;
-    border-radius: 12px;
-  }
-  .panel-row {
-    display: none;
-  }
-  .buttons {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 5px;
-    margin-top: 0;
-  }
-  .buttons button {
-    justify-content: center;
-    padding: 9px 2px;
-    font-size: 11.5px;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
-  }
-  .buttons button kbd {
-    display: none;
-  }
-  .buttons button:last-child {
-    grid-column: span 2;
+    top: calc(max(12px, env(safe-area-inset-top)) + 54px);
+    right: max(12px, env(safe-area-inset-right));
+    width: min(264px, calc(100vw - 24px));
+    padding: 12px;
   }
   .rhythm {
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 98px);
+    bottom: max(12px, env(safe-area-inset-bottom));
     width: 200px;
     padding: 8px 10px 4px;
   }
@@ -2093,43 +2294,46 @@ body.mapping .playbtn {
 
 /* phones held sideways: short screens need the room for the desert */
 @media (max-height: 500px) and (orientation: landscape) {
-  .keys,
   .rhythm {
     display: none;
   }
-  .panel {
-    left: auto;
+  .menu-btn {
+    top: max(8px, env(safe-area-inset-top));
     right: max(10px, env(safe-area-inset-right));
-    top: auto;
-    bottom: max(8px, env(safe-area-inset-bottom));
-    width: auto;
-    padding: 4px;
-    border-radius: 10px;
   }
-  .panel-row {
-    display: none;
+  .panel {
+    top: calc(max(8px, env(safe-area-inset-top)) + 50px);
+    right: max(10px, env(safe-area-inset-right));
+    width: 340px;
+    max-height: calc(100vh - max(8px, env(safe-area-inset-top)) - 58px);
+    max-height: calc(100dvh - max(8px, env(safe-area-inset-top)) - 58px);
+    padding: 10px;
+    overflow-y: auto;
   }
   .buttons {
-    grid-template-columns: repeat(7, auto);
-    gap: 4px;
-    margin-top: 0;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: 8px;
   }
   .buttons button {
-    justify-content: center;
-    padding: 6px 9px;
-    font-size: 11px;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
-  }
-  .buttons button kbd {
-    display: none;
-  }
-  .buttons button:last-child {
-    grid-column: auto;
+    padding: 9px 6px;
+    font-size: 12px;
   }
   .codex {
-    width: min(280px, 40vw);
-    max-height: calc(100vh - 110px);
+    --codex-top: calc(max(22px, env(safe-area-inset-top)) + 34px);
+    width: min(260px, 40vw);
+    max-height: calc(100vh - var(--codex-top) - 12px);
+    max-height: calc(100dvh - var(--codex-top) - 12px);
+    background: rgba(22, 12, 6, 0.8);
+  }
+  .codex.collapsed {
+    background: var(--glass-strong);
+  }
+  .prompt {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    padding: 7px 8px 7px 14px;
+  }
+  .pr-title {
+    font-size: 18px;
   }
   /* the card is a panel down the right side; the walker moves over to the left */
   .dossier,
@@ -2154,20 +2358,12 @@ body.mapping .playbtn {
   .ds-close {
     top: 12px;
   }
-  body.reading .mapw {
-    opacity: 0;
-    pointer-events: none;
-  }
-  .minimap {
-    width: 84px;
-    height: 84px;
-  }
   #toast {
     top: calc(max(10px, env(safe-area-inset-top)) + 54px);
     font-size: 16px;
   }
   .playbtn {
-    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 52px);
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 10px);
   }
   /* in a game: hints under the bar, steering on the left, jump on the right */
   .gh-hint,
@@ -2205,6 +2401,7 @@ body.mapping .playbtn {
 @media (max-width: 760px) {
   body.editing .dossier {
     max-height: 40vh;
+    max-height: 40dvh;
   }
 }
 
@@ -2225,4 +2422,86 @@ body.mapping .playbtn {
   text-transform: uppercase;
   pointer-events: none;
   backdrop-filter: blur(6px);
+}
+
+/* ------------------------------------------------------------------ touch */
+/* The start screen names the keys; where there are none, it names the gestures. */
+.intro-keys.for-touch {
+  display: none;
+}
+@media (pointer: coarse) {
+  .intro-keys.for-keys {
+    display: none;
+  }
+  .intro-keys.for-touch {
+    display: flex;
+  }
+  /* everything a finger presses is at least a fingertip across */
+  .menu-btn {
+    width: 46px;
+    height: 46px;
+  }
+  .ds-close,
+  .ds-expand {
+    width: 42px;
+    height: 42px;
+  }
+  .ds-expand {
+    right: 62px;
+  }
+  .ds-head {
+    padding-right: 114px;
+  }
+  .codex-head {
+    padding: 14px 14px 12px;
+  }
+  .ci {
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+  .codex-link,
+  .intro-links a {
+    min-height: 40px;
+  }
+  .ds-nav button {
+    min-height: 44px;
+    padding: 8px 16px;
+  }
+  .wl {
+    padding: 10px 14px 18px;
+  }
+  .mf-tools button {
+    min-width: 46px;
+    min-height: 46px;
+  }
+  /* buttons answer a tap at once, and never start a double-tap zoom */
+  button,
+  a,
+  input,
+  .ci {
+    touch-action: manipulation;
+  }
+  input[type='range'] {
+    touch-action: pan-y;
+    min-height: 32px;
+  }
+  /* small print grows to a size a phone can show sharply */
+  .codex-title,
+  .ds-kicker,
+  .pr-kicker {
+    font-size: 11px;
+  }
+  .wl-org {
+    font-size: 10.5px;
+  }
+  .codex-count {
+    font-size: 12px;
+  }
+}
+/* A finger leaves no pointer behind: hover looks would stay lit on the last thing tapped. */
+@media (hover: none) {
+  .menu-btn:hover:not(.on) {
+    background: var(--glass-strong);
+    border-color: var(--line);
+  }
 }

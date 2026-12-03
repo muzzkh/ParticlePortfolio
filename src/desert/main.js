@@ -22,7 +22,8 @@ import { Life, lifeSettings } from './life/index.js';
 import { Atomics, LaunchKey, strikeTargets } from './atomics.js';
 import { LaunchPad } from './launchpad.js';
 import { mulberry32 } from './rng.js';
-import { ringPlan, RING_MIN } from './circle.js';
+import { TAU, ringPlan, RING_MIN } from './circle.js';
+import { createStyles } from './styles/index.js';
 
 // ---------------------------------------------------------------------------
 // Renderer & core objects
@@ -50,10 +51,36 @@ const params = new URLSearchParams(window.location.search);
 const EDIT = params.has('edit');
 let editor = null; // set at the end of boot in edit mode
 const lockedPR = params.has('pr') ? THREE.MathUtils.clamp(parseFloat(params.get('pr')) || 1, 0.5, 3) : null;
-const MAX_PR = Math.min(window.devicePixelRatio || 1, 1.75);
-let pixelRatio = lockedPR ?? Math.min(MAX_PR, 1.5);
+// The size of the view in CSS pixels: the canvas's own box. On a phone window.innerWidth
+// and innerHeight follow the part of the page in sight, so they shrink when the page is
+// pinched and disagree with 100vh while the browser's bars show; the canvas's box doesn't.
+const view = { w: 1, h: 1 };
+function measureView() {
+  view.w = canvas.clientWidth || window.innerWidth || 1;
+  view.h = canvas.clientHeight || window.innerHeight || 1;
+}
+measureView();
+// a phone or tablet: touch first, a dense screen, a modest GPU
+const COARSE = window.matchMedia('(pointer: coarse)').matches;
+const DPR = window.devicePixelRatio || 1;
+// How sharp the desert is drawn: canvas pixels per CSS pixel. A desktop starts at 1.5 and
+// may go to 1.75. A phone's screen is three times as dense but has a quarter of the area,
+// so there the limit is how many pixels are drawn in all: enough to look sharp (2 or more
+// where the screen has them), and never less than half the screen's own, below which
+// everything turns to mush.
+const PHONE_PIXELS = 2.4e6;
+function sharpness() {
+  if (!COARSE) {
+    const max = Math.min(DPR, 1.75);
+    return { min: Math.min(max, 0.75), max, start: Math.min(max, 1.5) };
+  }
+  const max = Math.max(1, Math.min(DPR, 3, Math.sqrt(PHONE_PIXELS / (view.w * view.h))));
+  return { min: Math.min(max, Math.max(1, DPR * 0.5)), max, start: Math.min(max, Math.max(2, DPR * 0.75)) };
+}
+let prRange = sharpness();
+let pixelRatio = lockedPR ?? prRange.start;
 renderer.setPixelRatio(pixelRatio);
-renderer.setSize(window.innerWidth, window.innerHeight, false);
+renderer.setSize(view.w, view.h, false);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -89,8 +116,12 @@ let site = previewSite || initialSite;
 let entries = prepareEntries(site);
 let waystones = new Waystones(scene, entries);
 const audio = new DesertAudio();
-const post = createPost(renderer, scene, camera);
-post.setSize(window.innerWidth, window.innerHeight, pixelRatio);
+// on a dense phone screen the pixels are too small for stair-steps to show: half the
+// multisampling does, at half the memory
+const post = createPost(renderer, scene, camera, { samples: COARSE && DPR >= 2 ? 2 : 4 });
+post.setSize(view.w, view.h, pixelRatio);
+// a phone looks at a small patch of sand: a quarter of the shadow map covers it
+if (COARSE) atmos.sun.shadow.mapSize.set(2048, 2048);
 
 // click-to-walk marker
 const marker = new THREE.Mesh(
@@ -170,19 +201,19 @@ function findSpawn() {
 let entered = false;
 const ui = new UI({
   enter: () => enterDesert(),
-  enterRead: () => {
-    enterDesert();
-    selectStone(entries[0].id);
-  },
   time: (t) => setTimeOfDay(t),
   thumper: () => plantThumper(),
   sandwalk: () => toggleSandwalk(),
   storm: () => toggleStorm(),
   seed: () => newWorld(),
   sound: () => toggleSound(),
+  map: () => minimap.open(),
   arcade: () => goToGames(),
   atomics: () => launchpad.show(),
+  style: (id) => styles.apply(id),
 });
+// The look of the desert (src/styles/): the visitor's pick, remembered between visits.
+const styles = createStyles({ post, renderer, scene, camera, atmos, terrain, ui, params, edit: EDIT });
 
 function enterDesert() {
   if (entered) return;
@@ -194,7 +225,8 @@ function enterDesert() {
   }
   // close enough to read the walker, but on a narrow screen pulled back to keep more of
   // the circle in view
-  cam.heightTarget = THREE.MathUtils.clamp((2 * (circleReach() + 2.5)) / (window.innerWidth / window.innerHeight), 20, 30);
+  const aspect = view.w / view.h;
+  cam.heightTarget = THREE.MathUtils.clamp((2 * (circleReach() + 2.5)) / aspect, 20, aspect < 0.75 ? 34 : 30);
   player.rhythm = 0;
   canvas.focus();
   setTimeout(() => {
@@ -231,11 +263,14 @@ const codex = new Codex({
     select: (id) => selectStone(id),
     close: () => closeDossier(),
     step: (d) => stepStone(d),
+    read: () => readHere(),
+    // a phone has room for one thing at a time: the index opening shuts the controls
+    opened: () => PHONE.matches && ui.toggleMenu(false),
   },
 });
+ui.onMenu = (open) => open && PHONE.matches && codex.toggleCollapsed(true);
 
 let travel = null; // the stone the walker is heading for, when sent from the codex
-let suppressId = null; // closed by hand: don't reopen until the walker has left it
 let nearId = null; // the stone the walker is standing at
 let finaleTimer = 0;
 
@@ -265,24 +300,25 @@ function applyContent(next) {
   applyIntro();
 }
 
-// Pick a stone from the codex, a label or prev/next: read it now, and walk over to it.
+// Pick a stone from the codex, a label, the map or prev/next: walk over to it. Its card
+// stays shut until Open is pressed there, the same as for a stone reached on foot.
 function selectStone(id) {
   const s = waystones.byId(id);
   if (!s) return;
-  suppressId = null;
-  openStone(s, 'codex');
-  if (window.innerWidth <= 760) codex.toggleCollapsed(true);
+  // a card left open belongs to some other stone: put it away
+  if (codex.isOpen && codex.currentId !== id) closeDossier();
+  if (PHONE.matches) codex.toggleCollapsed(true);
   const d = Math.hypot(s.x - player.pos.x, s.z - player.pos.z);
   if (d > s.wake) {
     const p = waystones.approachPoint(s, player.pos.x, player.pos.z);
     walkTo(p.x, p.z, d > 9);
     travel = s;
+    ui.toast(`Heading for ${s.entry.title}. Open it when you get there.`, 3);
   }
 }
 
 function closeDossier() {
   if (!codex.isOpen) return;
-  suppressId = codex.currentId;
   // closing the stone you were walking to calls off the walk
   if (travel && travel.entry.id === codex.currentId) {
     travel = null;
@@ -292,8 +328,11 @@ function closeDossier() {
   waystones.selectedId = null;
 }
 
+// Previous / Next: on to the stone before or after the one being read, headed for or
+// stood at.
 function stepStone(dir) {
-  const i = entries.findIndex((e) => e.id === codex.currentId);
+  const from = codex.currentId ?? (travel ? travel.entry.id : nearId);
+  const i = entries.findIndex((e) => e.id === from);
   const n = entries.length;
   selectStone(entries[i < 0 ? (dir > 0 ? 0 : n - 1) : (i + dir + n) % n].id);
 }
@@ -312,13 +351,20 @@ function discover(s) {
   }
 }
 
+// Reaching a stone wakes it, and no more: its card stays shut until it's asked for.
 function arriveAt(s) {
   if (travel === s) travel = null;
+  // a card still open from the last stone would hide this one's prompt: put it away
+  if (codex.isOpen && codex.currentId !== s.entry.id) closeDossier();
   if (!s.found) discover(s);
-  // passing another stone on the way to the one you picked: don't swap what you're reading
-  if (codex.isOpen && codex.source === 'codex' && travel && travel !== s) return;
-  if (s.entry.id === suppressId) return;
+}
+
+// Open the card of the stone (or pad) the walker is standing at.
+function readHere() {
+  const s = nearId ? waystones.byId(nearId) : null;
+  if (!s || codex.isOpen) return;
   openStone(s, 'proximity');
+  if (PHONE.matches) codex.toggleCollapsed(true);
 }
 
 function updateWaystones(dt, t, vr) {
@@ -337,10 +383,11 @@ function updateWaystones(dt, t, vr) {
   const s = near.stone;
   const id = entered && s && near.rel < 0 ? s.entry.id : null;
   if (id !== nearId) {
-    if (nearId && suppressId === nearId) suppressId = null;
     nearId = id;
     if (id) arriveAt(s);
   }
+  // standing at a stone with nothing open: offer its title, and a button to read it
+  codex.prompt(nearId && !codex.isOpen && !games.active ? s.entry : null);
   // walking away from a stone that opened itself lets it fall quiet
   if (codex.isOpen && codex.source === 'proximity') {
     const cur = waystones.byId(codex.currentId);
@@ -401,7 +448,9 @@ function layoutRoad(x, z) {
   }
   dayMinutes = site.world && Number.isFinite(site.world.cycle) ? Math.max(0, site.world.cycle) : 24;
 }
-const SMALL = window.matchMedia('(pointer: coarse)').matches || Math.min(window.innerWidth, window.innerHeight) < 500;
+// a phone, upright or on its side: the interface is pared right down (see style.css)
+const PHONE = window.matchMedia('(max-width: 760px), (max-height: 500px) and (orientation: landscape)');
+const SMALL = COARSE || Math.min(view.w, view.h) < 500;
 let dayMinutes = 24; // real minutes for the sun to go once round (0: it stands still)
 let gamesLayoutKey = '';
 
@@ -410,8 +459,8 @@ const _base = new THREE.Vector3();
 const _me = new THREE.Vector3();
 const labelViews = new Map();
 function updateLabels() {
-  const W = window.innerWidth;
-  const H = window.innerHeight;
+  const W = view.w;
+  const H = view.h;
   const aspect = W / H;
   _me.copy(player.pos).project(camera);
   for (const s of waystones.stones) {
@@ -515,7 +564,6 @@ function newWorld(seed) {
     clickTarget = null;
     travel = null;
     nearId = null;
-    suppressId = null;
     setTimeout(() => {
       ui.fade(false);
       transitioning = false;
@@ -549,13 +597,13 @@ let sheetShiftX = 0; // px the walker is moved left by while a card covers the m
 const _focusTarget = new THREE.Vector3();
 
 function viewRadius(h) {
-  const aspect = window.innerWidth / window.innerHeight;
+  const aspect = view.w / view.h;
   return Math.hypot((h * aspect) / 2, h / 2 / Math.sin(cam.pitch));
 }
 
 function updateCamera(dt, t) {
   // a game in progress frames its own view
-  const gv = games.view(window.innerWidth / window.innerHeight);
+  const gv = games.view(view.w / view.h);
   if (gv) {
     if (gv.yaw !== null && gv.yaw !== undefined) {
       const d = ((((gv.yaw - cam.yaw + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
@@ -598,8 +646,8 @@ function updateCamera(dt, t) {
   let wantX = 0;
   const card = !editor && !gv ? codex.sheetRect() : null;
   if (card) {
-    const W = window.innerWidth;
-    const H = window.innerHeight;
+    const W = view.w;
+    const H = view.h;
     if (card.width > W * 0.9) {
       const above = (Math.min(H * 0.22, 130) + card.top) / 2; // middle of the open sky above the card
       wantY = Math.max(0, H / 2 - above);
@@ -611,8 +659,8 @@ function updateCamera(dt, t) {
   }
   sheetShift += (wantY - sheetShift) * (1 - Math.exp(-dt * 4));
   sheetShiftX += (wantX - sheetShiftX) * (1 - Math.exp(-dt * 4));
-  if (sheetShift > 0.5) _focusTarget.addScaledVector(camUp, (-sheetShift * cam.height) / window.innerHeight);
-  if (sheetShiftX > 0.5) _focusTarget.addScaledVector(camRight, (sheetShiftX * cam.height) / window.innerHeight);
+  if (sheetShift > 0.5) _focusTarget.addScaledVector(camUp, (-sheetShift * cam.height) / view.h);
+  if (sheetShiftX > 0.5) _focusTarget.addScaledVector(camRight, (sheetShiftX * cam.height) / view.h);
   let h = gv ? gv.height : cam.heightTarget;
   if (cam.cine > 0.001) {
     const k = 0.5 * cam.cine;
@@ -644,7 +692,7 @@ function updateCamera(dt, t) {
   camera.up.set(0, 1, 0);
   camera.lookAt(camera.position.x - camDir.x, camera.position.y - camDir.y, camera.position.z - camDir.z);
 
-  const aspect = window.innerWidth / window.innerHeight;
+  const aspect = view.w / view.h;
   camera.top = cam.height / 2;
   camera.bottom = -cam.height / 2;
   camera.left = (-cam.height * aspect) / 2;
@@ -717,11 +765,19 @@ window.addEventListener('keydown', (e) => {
     case 'KeyH':
       ui.toggleHidden();
       break;
+    case 'KeyV':
+      styles.cycle(e.shiftKey ? -1 : 1);
+      break;
     case 'KeyR':
       codex.toggleCollapsed();
       break;
     case 'Escape':
+      ui.toggleMenu(false);
       closeDossier();
+      break;
+    case 'Enter':
+    case 'NumpadEnter':
+      readHere();
       break;
     case 'Comma':
       stepStone(-1);
@@ -765,7 +821,7 @@ window.addEventListener('blur', () => {
 const raycaster = new THREE.Raycaster();
 const _ndc = new THREE.Vector2();
 function pickGround(clientX, clientY) {
-  _ndc.set((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
+  _ndc.set((clientX / view.w) * 2 - 1, -(clientY / view.h) * 2 + 1);
   raycaster.setFromCamera(_ndc, camera);
   const o = raycaster.ray.origin;
   const d = raycaster.ray.direction;
@@ -865,14 +921,17 @@ function zoomBy(f) {
 }
 document.getElementById('zoomIn').addEventListener('click', () => zoomBy(1 / 1.35));
 document.getElementById('zoomOut').addEventListener('click', () => zoomBy(1.35));
+// Two fingers on the sand: spread or pinch them to zoom, twist them to turn the view.
 const touches = new Map();
 let pinch = null;
+const TWIST_START = 0.2; // radians two fingers turn before the view starts to follow
+const turnBetween = (from, to) => ((((to - from + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
 canvas.addEventListener('pointerdown', (e) => {
   if (e.pointerType !== 'touch') return;
   touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (touches.size === 2 && !games.active) {
     const [a, b] = [...touches.values()];
-    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, h: cam.heightTarget };
+    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, h: cam.heightTarget, a: Math.atan2(b.y - a.y, b.x - a.x), yaw: cam.yawTarget, twisting: false };
     // two fingers mean zoom, not walk
     clickTarget = null;
     travel = null;
@@ -887,8 +946,25 @@ canvas.addEventListener('pointermove', (e) => {
     const [a, b] = [...touches.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
     cam.heightTarget = THREE.MathUtils.clamp((pinch.h * pinch.d) / d, ZOOM_MIN, ZOOM_MAX);
+    // a pinch is never perfectly straight: the view only turns once the twist is meant
+    const turned = turnBetween(pinch.a, Math.atan2(b.y - a.y, b.x - a.x));
+    if (!pinch.twisting && Math.abs(turned) > TWIST_START) {
+      pinch.twisting = true;
+      pinch.a += Math.sign(turned) * TWIST_START;
+    }
+    if (pinch.twisting) cam.yawTarget = pinch.yaw + turnBetween(pinch.a, Math.atan2(b.y - a.y, b.x - a.x));
   }
 });
+// A phone would rather zoom the whole page than hand over a pinch or a double tap; the
+// stylesheet forbids it (touch-action), and this covers the browsers that don't listen.
+for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+document.addEventListener(
+  'touchmove',
+  (e) => {
+    if (e.touches.length > 1) e.preventDefault();
+  },
+  { passive: false },
+);
 const endTouch = (e) => {
   touches.delete(e.pointerId);
   if (touches.size < 2) pinch = null;
@@ -1061,7 +1137,7 @@ function updateMinimap() {
   m.camYaw = cam.yaw;
   m.focus.x = cam.focus.x;
   m.focus.z = cam.focus.z;
-  const aspect = window.innerWidth / window.innerHeight;
+  const aspect = view.w / view.h;
   m.viewW = cam.height * aspect;
   m.viewD = cam.height / Math.sin(cam.pitch);
   m.stones = waystones.stones;
@@ -1091,7 +1167,7 @@ function updateMinimap() {
   m.rocks = rocks.colliders;
   m.worm = worm.active && worm.state === 'approach' ? { x: worm.head.x, z: worm.head.z } : null;
   m.spawn = spawnPoint;
-  m.compactRadius = window.innerWidth <= 760 ? 48 : 62;
+  m.compactRadius = view.w <= 760 ? 48 : 62;
   m.walkers = life ? life.walkers.list : [];
   m.spice = life ? life.spice.patches : [];
   minimap.update(m);
@@ -1407,13 +1483,21 @@ function updateWind(dt, t) {
 // the start of a frame, just before it is drawn.
 let resizePending = false;
 function onResize() {
+  measureView();
+  // turning a phone round changes how many pixels there are to fill
+  prRange = sharpness();
+  if (!lockedPR) pixelRatio = THREE.MathUtils.clamp(pixelRatio, prRange.min, prRange.max);
   renderer.setPixelRatio(pixelRatio);
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
-  post.setSize(window.innerWidth, window.innerHeight, pixelRatio);
+  renderer.setSize(view.w, view.h, false);
+  post.setSize(view.w, view.h, pixelRatio);
 }
-window.addEventListener('resize', () => {
+const askResize = () => {
   resizePending = true;
-});
+};
+window.addEventListener('resize', askResize);
+window.addEventListener('orientationchange', askResize);
+// the browser's bars sliding in and out resize the canvas without always saying so
+if (window.ResizeObserver) new ResizeObserver(askResize).observe(canvas);
 
 // Startup: the scene first renders hidden behind the loading screen (faded to the
 // page colour in the grade pass). Those frames settle the resolution, so the sharpness
@@ -1433,8 +1517,8 @@ function settleResolution(realDt) {
       startup.acc = 0;
       startup.n = 0;
       let next = pixelRatio;
-      if (avg > 0.024 && pixelRatio > 0.75) next = Math.max(0.75, pixelRatio - 0.25);
-      else if (avg < 0.0125 && pixelRatio < MAX_PR) next = Math.min(MAX_PR, pixelRatio + 0.25);
+      if (avg > 0.024 && pixelRatio > prRange.min) next = Math.max(prRange.min, pixelRatio - 0.25);
+      else if (avg < 0.0125 && pixelRatio < prRange.max) next = Math.min(prRange.max, pixelRatio + 0.25);
       if (next !== pixelRatio) {
         pixelRatio = next;
         resizePending = true;
@@ -1497,8 +1581,8 @@ function adaptResolution(realDt) {
   const avg = perf.acc / perf.frames;
   perf.acc = 0;
   perf.frames = 0;
-  if (avg > 0.03 && pixelRatio > 0.75 && perf.sinceChange > 6) {
-    pixelRatio = Math.max(0.75, pixelRatio - 0.25);
+  if (avg > 0.03 && pixelRatio > prRange.min && perf.sinceChange > 6) {
+    pixelRatio = Math.max(prRange.min, pixelRatio - 0.25);
     perf.sinceChange = 0;
     resizePending = true;
   }
@@ -1649,7 +1733,7 @@ function frame(now) {
   if (worm.active && worm.state === 'approach') {
     _proj.copy(worm.head).project(camera);
     _proj2.copy(player.pos).project(camera);
-    const aspect = window.innerWidth / window.innerHeight;
+    const aspect = view.w / view.h;
     wormInfo = {
       visible: true,
       distance: Math.hypot(worm.head.x - player.pos.x, worm.head.z - player.pos.z),
@@ -1743,6 +1827,7 @@ window.arrakis = {
   games,
   minimap,
   life,
+  styles,
   setPixelRatio: (pr) => {
     pixelRatio = pr;
     resizePending = true;

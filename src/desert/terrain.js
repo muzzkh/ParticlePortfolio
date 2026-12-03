@@ -63,6 +63,12 @@ uniform vec3 uSandDeep;
 uniform vec3 uSpice;
 uniform vec3 uGlint;
 uniform float uStorm;
+// For the drawn styles (src/styles/). At their defaults (1, 0, 0) the sand is exactly
+// as it has always been.
+uniform float uDetail;    // fine surface detail: ripples, grain and glints (0: smooth, flat sand)
+uniform float uContour;   // height contours drawn on the sand
+uniform float uGrid;      // a square grid drawn on the sand
+uniform vec3 uLineColor;  // the light those lines are drawn in
 `;
 
 const VERTEX_HEIGHT = /* glsl */ `
@@ -155,7 +161,7 @@ const NORMAL_AND_COLOUR = /* glsl */ `
   vec2 rq = P + (vTex.xy - 0.5) * 2.6;
   float rph = dot(rq, WIND) / 0.66 + vTex.z * 1.1 + uTime * 0.025;
   float raa = 1.0 - smoothstep(0.18, 0.45, fwidth(rph));
-  float rippleAmp = 0.015 * stossMask * (1.0 - disturbed) * smoothstep(1.3, 0.35, slope) * raa;
+  float rippleAmp = 0.015 * stossMask * (1.0 - disturbed) * smoothstep(1.3, 0.35, slope) * raa * uDetail;
   float rr = 6.2831853 * rph;
   float dr = cos(rr) + 0.5 * cos(2.0 * rr + 1.3) + 0.2 * cos(3.0 * rr + 2.2);
   grad += (WIND / 0.66) * dr * 6.2831853 * rippleAmp;
@@ -176,8 +182,8 @@ const NORMAL_AND_COLOUR = /* glsl */ `
   spice *= (1.0 - smoothstep(0.15, 0.7, prof * tInfo.z)) * (0.7 + 0.3 * n2);
   col = mix(col, uSpice, spice * 0.6);
   // ripple troughs collect coarser, darker grains
-  col *= 1.0 - 0.07 * smoothstep(0.2, 1.0, -sin(rr)) * stossMask * raa * (1.0 - disturbed);
-  col *= 0.93 + 0.13 * grain;
+  col *= 1.0 - 0.07 * smoothstep(0.2, 1.0, -sin(rr)) * stossMask * raa * (1.0 - disturbed) * uDetail;
+  col *= mix(1.0, 0.93 + 0.13 * grain, uDetail);
   // turned-over sand is darker and slightly redder; footprint floors are a touch shaded
   col = mix(col, col * vec3(0.86, 0.8, 0.75), clamp(tr.b, 0.0, 1.0) * 0.5);
   col *= 1.0 - clamp(tr.r * 1.2, 0.0, 0.12);
@@ -214,7 +220,29 @@ const SPARKLE = /* glsl */ `
     float tw = pow(0.5 + 0.5 * sin(uTime * (1.2 + hB * 3.5) + hA * 60.0), 10.0);
     vec2 f = fract(gp) - 0.5;
     float sparkle = step(0.9935, hA) * tw * smoothstep(0.5, 0.05, length(f));
-    outgoingLight += uGlint * sparkle * sunLit * 1.6 * (1.0 - disturbed * 0.7);
+    outgoingLight += uGlint * sparkle * sunLit * 1.6 * (1.0 - disturbed * 0.7) * uDetail;
+  }
+`;
+
+// Lines drawn on the sand itself, for the styles that ask for them: contours of equal
+// height (a surveyor's sheet) or a square grid. They are measured against the size of a
+// pixel, so they stay about a pixel wide and steady at any zoom.
+const SAND_LINES = /* glsl */ `
+  if (uContour > 0.0 || uGrid > 0.0) {
+    float ln = 0.0;
+    if (uContour > 0.0) {
+      float hh = vTerrainWorld.y / 0.75; // a contour every 0.75 m
+      float fw = fwidth(hh);
+      float d = abs(fract(hh - 0.5) - 0.5) / max(fw, 1e-5);
+      // level sand has no contours: there the line would spread into a patch
+      ln = max(ln, (1.0 - smoothstep(0.55, 1.35, d)) * smoothstep(0.0004, 0.0016, fw) * uContour);
+    }
+    if (uGrid > 0.0) {
+      vec2 gg = vTerrainWorld.xz / 2.5; // a line every 2.5 m
+      vec2 gd = abs(fract(gg - 0.5) - 0.5) / max(fwidth(gg), vec2(1e-5));
+      ln = max(ln, (1.0 - smoothstep(0.55, 1.35, min(gd.x, gd.y))) * uGrid);
+    }
+    outgoingLight = mix(outgoingLight, uLineColor * 2.4, ln);
   }
 `;
 
@@ -239,6 +267,10 @@ export function createTerrain(extraUniforms) {
     uSandDeep: { value: new THREE.Color('#b27c50') },
     uSpice: { value: new THREE.Color('#c0643a') },
     uGlint: { value: new THREE.Color('#fff2d8') },
+    uDetail: { value: 1 },
+    uContour: { value: 0 },
+    uGrid: { value: 0 },
+    uLineColor: { value: new THREE.Color('#ffffff') },
     ...extraUniforms,
   };
 
@@ -252,9 +284,9 @@ export function createTerrain(extraUniforms) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${SHARED_PARS}\n${FRAG_PARS}`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${NORMAL_AND_COLOUR}`)
-      .replace('#include <opaque_fragment>', `${SPARKLE}\n#include <opaque_fragment>`);
+      .replace('#include <opaque_fragment>', `${SPARKLE}\n${SAND_LINES}\n#include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => 'arrakis-terrain-7';
+  material.customProgramCacheKey = () => 'arrakis-terrain-8';
 
   const depthMaterial = new THREE.MeshDepthMaterial();
   depthMaterial.onBeforeCompile = (shader) => {

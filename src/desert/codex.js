@@ -1,5 +1,6 @@
 // The resume, as HUD: an index of waystones (the codex), a dossier card for the stone
-// you are reading, and labels that float over the stones in the world.
+// you are reading, the small prompt that offers to open the stone you are standing at,
+// and labels that float over the stones in the world.
 
 import { KINDS, categoryOf } from './resume/normalize.js';
 import { assetUrl, safeHref } from './assets.js';
@@ -93,7 +94,13 @@ export class Codex {
     this.foundEl = $('codexFound');
     this.bar = $('codexBar');
     this.head.addEventListener('click', () => this.toggleCollapsed());
-    if (window.innerWidth <= 760) this.toggleCollapsed(true);
+    this.toggleCollapsed(true); // shut until it's asked for
+
+    // ---------------- prompt ----------------
+    this.promptEl = $('prompt');
+    this.promptId = null;
+    $('prOpen').addEventListener('click', () => handlers.read());
+    $('prOpen').addEventListener('mouseup', (e) => e.currentTarget.blur());
 
     // ---------------- dossier ----------------
     this.dossier = $('dossier');
@@ -237,10 +244,31 @@ export class Codex {
     const collapsed = force ?? !this.root.classList.contains('collapsed');
     this.root.classList.toggle('collapsed', collapsed);
     this.head.setAttribute('aria-expanded', String(!collapsed));
+    if (!collapsed && this.handlers.opened) this.handlers.opened();
   }
 
   get isOpen() {
     return this.currentId !== null;
+  }
+
+  // The prompt shown while the walker stands at a stone or a pad: what it is, and a
+  // button to open its card. `null` puts it away.
+  prompt(entry) {
+    const id = entry ? entry.id : null;
+    if (id === this.promptId) return;
+    this.promptId = id;
+    const p = this.promptEl;
+    p.inert = !entry;
+    document.body.classList.toggle('at-stone', !!entry);
+    if (!entry) return void p.classList.remove('show');
+    const label = KINDS[entry.kind]?.label || entry.kind;
+    const from = entry.kind === 'project' ? entry.category : entry.org;
+    p.className = `prompt show kind-${entry.kind}`;
+    if (entry.category) p.style.setProperty('--k', categoryOf(entry.category).color);
+    else p.style.removeProperty('--k');
+    $('prMark').replaceChildren(mark(entry.kind));
+    $('prKind').textContent = from && from !== label ? `${label} · ${from}` : label;
+    $('prTitle').textContent = entry.title;
   }
 
   open(entry, source, force = false) {

@@ -37,9 +37,23 @@ export class UI {
     this.steps = [];
     this.toastTimer = 0;
     this.hidden = false;
+    this.onMenu = null; // (open) => void, when the controls open or shut
+
+    // The controls (and the list of keys) stay shut behind one button until asked for.
+    this.panel = $('panel');
+    this.menuBtn = $('menuBtn');
+    this.menuBtn.addEventListener('click', () => this.toggleMenu());
+    this.menuBtn.addEventListener('mouseup', () => this.menuBtn.blur());
+    // touching the desert puts them away again
+    $('scene').addEventListener('pointerdown', () => this.toggleMenu(false));
+    $('btnMap').addEventListener('click', () => {
+      this.toggleMenu(false);
+      handlers.map();
+    });
+    // the ones that send you somewhere close the menu behind them
+    for (const name of ['thumper', 'seed', 'arcade', 'atomics']) this.buttons[name].addEventListener('click', () => this.toggleMenu(false));
 
     $('enter').addEventListener('click', () => handlers.enter());
-    $('enterRead').addEventListener('click', () => handlers.enterRead());
     this.timeInput.addEventListener('input', () => handlers.time(parseFloat(this.timeInput.value)));
     this.buttons.thumper.addEventListener('click', () => handlers.thumper());
     this.buttons.sandwalk.addEventListener('click', () => handlers.sandwalk());
@@ -49,6 +63,27 @@ export class UI {
     this.buttons.arcade.addEventListener('click', () => handlers.arcade());
     this.buttons.atomics.addEventListener('click', () => handlers.atomics());
     for (const b of Object.values(this.buttons)) b.addEventListener('mouseup', () => b.blur());
+
+    // The Style picker: a radio group, one chip per look (filled in by setStyles).
+    this.stylePick = $('stylePick');
+    this.styleOut = $('styleOut');
+    this.styleAfter = $('styleAfter');
+    this.styleChips = new Map();
+    this.styleNames = new Map();
+    this.onStyle = handlers.style;
+    this.stylePick.addEventListener('keydown', (e) => {
+      const chips = [...this.styleChips.values()];
+      const at = chips.indexOf(document.activeElement);
+      const to = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: chips.length - 1 }[e.key];
+      // these keys belong to the picker while it has the focus: kept from the desert,
+      // where the arrows walk and Space leaps
+      if (to !== undefined || e.key === ' ' || e.key === 'Enter') e.stopPropagation();
+      if (to === undefined || at < 0) return;
+      e.preventDefault();
+      const chip = chips[(to + chips.length) % chips.length];
+      chip.focus();
+      this.onStyle(chip.dataset.style);
+    });
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     this.wave.width = 220 * dpr;
@@ -102,6 +137,20 @@ export class UI {
     this.hud.classList.toggle('hidden', this.hidden);
   }
 
+  get menuOpen() {
+    return this.panel.classList.contains('open');
+  }
+
+  toggleMenu(force) {
+    const open = force ?? !this.menuOpen;
+    if (open === this.menuOpen) return;
+    this.panel.classList.toggle('open', open);
+    this.panel.inert = !open;
+    this.menuBtn.classList.toggle('on', open);
+    this.menuBtn.setAttribute('aria-expanded', String(open));
+    if (this.onMenu) this.onMenu(open);
+  }
+
   setTime(h) {
     const s = formatTime(h);
     this.timeOut.textContent = s;
@@ -111,6 +160,45 @@ export class UI {
 
   setRegion(name) {
     this.region.textContent = name;
+  }
+
+  // The looks on offer, as { id, name, after?, swatch: [ground, far ground, line] }.
+
+  setStyles(list) {
+    this.styleChips.clear();
+    this.styleNames = new Map(list.map((s) => [s.id, s]));
+    this.stylePick.replaceChildren(
+      ...list.map((s) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'style-chip';
+        chip.setAttribute('role', 'radio');
+        chip.setAttribute('aria-checked', 'false');
+        chip.setAttribute('aria-label', s.after ? `${s.name}, after ${s.after}` : s.name);
+        chip.title = s.after ? `${s.name}, after ${s.after}` : s.name;
+        chip.tabIndex = -1;
+        chip.dataset.style = s.id;
+        chip.style.setProperty('--sw-ground', s.swatch[0]);
+        chip.style.setProperty('--sw-far', s.swatch[1]);
+        chip.style.setProperty('--sw-line', s.swatch[2]);
+        chip.addEventListener('click', () => this.onStyle(s.id));
+        chip.addEventListener('mouseup', () => chip.blur());
+        this.styleChips.set(s.id, chip);
+        return chip;
+      }),
+    );
+  }
+
+  // Show which look is on. Only the chosen chip is in the tab order; the arrows reach the rest.
+  setStyle(id) {
+    for (const [key, chip] of this.styleChips) {
+      chip.setAttribute('aria-checked', String(key === id));
+      chip.tabIndex = key === id ? 0 : -1;
+    }
+    const style = this.styleNames.get(id);
+    this.styleOut.textContent = style ? style.name : '';
+    // what the look nods to, where it nods to something (touch screens show no tooltips)
+    this.styleAfter.textContent = style && style.after ? `after ${style.after}` : '';
   }
 
   setToggle(name, on) {
@@ -146,6 +234,8 @@ export class UI {
     else if (rhythm > 0.5) state = 'Rhythmic';
     else if (walking) state = regularity > 0.6 ? 'Steady' : 'Broken';
     this.rhythmState.textContent = state;
+    // the meter only shows while there is a rhythm to read
+    this.rhythmBox.classList.toggle('show', rhythm > 0.1 || (sandwalk && walking));
     this.rhythmBox.classList.toggle('warn', rhythm > 0.5 && rhythm <= 0.8);
     this.rhythmBox.classList.toggle('danger', rhythm > 0.8);
 
