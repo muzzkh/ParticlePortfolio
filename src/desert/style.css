@@ -520,7 +520,7 @@ body.at-stone .rhythm {
   color: #fbead0;
 }
 .lede {
-  max-width: 36ch;
+  max-width: 44ch;
   text-wrap: balance;
   margin: 0 0 34px;
   font-size: clamp(18px, 1.7vw, 22px);

@@ -2,14 +2,16 @@
 // writes the intro's words from site.json into index.html. They are then on the page from
 // the first paint, before any script has run, and never change under the reader.
 import fs from 'node:fs/promises';
+import { introText } from '../resume/normalize.js';
 
 const escape = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export function fillIntro(html, profile = {}) {
+export function fillIntro(html, site) {
+  const profile = site.profile || {};
   const words = {
     introTitle: profile.headline || profile.title || '',
     introName: profile.name || '',
-    introLede: profile.intro || '', // left empty, main.js describes the stones instead
+    introLede: introText(site),
   };
   for (const [id, text] of Object.entries(words)) {
     html = html.replace(new RegExp(`(<(\\w+)[^>]*\\bid="${id}"[^>]*>)[^<]*(</\\2>)`), (_, open, tag, close) => open + escape(text) + close);
@@ -24,7 +26,7 @@ export function introHtml(sitePath) {
       order: 'pre',
       async handler(html) {
         const site = JSON.parse(await fs.readFile(sitePath, 'utf8'));
-        return fillIntro(html, site.profile);
+        return fillIntro(html, site);
       },
     },
   };

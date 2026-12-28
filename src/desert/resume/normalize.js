@@ -111,6 +111,21 @@ export function prepareEntries(site) {
   return out;
 }
 
+// The intro's paragraph: the profile's own, or one that describes what stands in the desert.
+const NUMBER_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+export function introText(site, entries = prepareEntries(site)) {
+  if (site.profile && site.profile.intro) return site.profile.intro;
+  const stones = entries.filter((e) => e.kind !== 'project').length;
+  const pads = entries.length - stones;
+  const games = ['worm', 'ride', 'race'].some((id) => !(site.games && site.games[id] && site.games[id].hidden));
+  return (
+    `${NUMBER_WORDS[stones] ?? stones} waystones stand in a circle in the deep desert, one for every chapter of the road so far.` +
+    (pads ? ` Just outside it, ${pads > 1 ? 'landing pads hold' : 'a landing pad holds'} what I'm building now.` : '') +
+    ' Walk round and read them.' +
+    (games ? ' Off to one side, there are games to play.' : '')
+  );
+}
+
 // A fresh entry of the given kind, for the management editor.
 export function newEntry(kind, existingIds) {
   const base = { experience: 'New role', education: 'New degree', project: 'New project', skills: 'Skills' }[kind] || 'New entry';

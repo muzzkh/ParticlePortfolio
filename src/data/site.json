@@ -3,8 +3,8 @@
   "profile": {
     "name": "Muzzamil Khan",
     "title": "Software Engineer",
-    "headline": "Software Engineer II at Geico",
-    "tagline": "Software engineer rebuilding legacy claims systems at Geico.",
+    "headline": "Computer Engineer",
+    "tagline": "Computer Engineer building reliable, AI-forward software at scale.",
     "links": [
       {
         "label": "muzzkprof@gmail.com",
@@ -16,8 +16,7 @@
         "href": "https://linkedin.com/in/muzzamil-khan/",
         "icon": "linkedin"
       }
-    ],
-    "intro": "I rebuild legacy claims systems. My latest went from pilot to four states with zero P1 incidents."
+    ]
   },
   "site": {
     "pdf": "Muzzamil_Khan_Resume.pdf"

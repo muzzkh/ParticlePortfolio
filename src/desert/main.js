@@ -12,7 +12,7 @@ import { createPost } from './post.js';
 import { UI } from './ui.js';
 import { Waystones, SAFE_MARGIN, WAKE_RADIUS } from './waystones.js';
 import { Codex, contactLinks } from './codex.js';
-import { prepareEntries } from './resume/normalize.js';
+import { prepareEntries, introText } from './resume/normalize.js';
 import initialSite from './resume/content.js';
 import { setAssetOverrides, ownBlobUrl } from './assets.js';
 import { createEditMode } from './editmode.js';
@@ -256,20 +256,12 @@ function readEntry(entry) {
 // ---------------------------------------------------------------------------
 // Resume: waystones in the world, codex + dossier in the HUD
 // ---------------------------------------------------------------------------
-const NUMBER_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 function applyIntro() {
   const profile = site.profile || {};
   document.getElementById('introName').textContent = profile.name || '';
   document.getElementById('introTitle').textContent = profile.headline || profile.title || '';
   document.getElementById('wordmark').textContent = profile.name || '';
-  const stones = entries.filter((e) => e.kind !== 'project').length;
-  const pads = entries.length - stones;
-  document.getElementById('introLede').textContent =
-    profile.intro ||
-    `${NUMBER_WORDS[stones] ?? stones} waystones stand in a circle in the deep desert, one for every chapter of the road so far.` +
-      (pads ? ` Just outside it, ${pads > 1 ? 'landing pads hold' : 'a landing pad holds'} what I'm building now.` : '') +
-      ' Walk round and read them.' +
-      (['worm', 'ride', 'race'].some((id) => !(site.games && site.games[id] && site.games[id].hidden)) ? ' Off to one side, there are games to play.' : '');
+  document.getElementById('introLede').textContent = introText(site, entries);
   document.getElementById('introLinks').replaceChildren(...contactLinks({ profile, site: site.site || {} }));
 }
 applyIntro();
