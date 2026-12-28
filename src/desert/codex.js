@@ -217,7 +217,7 @@ export class Codex {
       const top = el('span', 'wl-org');
       top.append(mark(entry.kind), el('span', null, subline(entry)));
       if (entry.category) lb.style.setProperty('--k', categoryOf(entry.category).color);
-      lb.append(top, el('span', 'wl-title', entry.title));
+      lb.append(top, el('span', 'wl-title', entry.title), el('span', 'wl-go'));
       lb.addEventListener('click', () => handlers.select(entry.id));
       this.labelLayer.append(lb);
       this.labels.set(entry.id, { el: lb, x: 0, y: 0, a: -1 });
@@ -299,12 +299,24 @@ export class Codex {
       fig.append(img);
       body.append(fig);
     }
-    if (entry.facts && entry.facts.length) {
+    // facts are small print on a degree (GPA); on work they are its results, shown large
+    const results = entry.kind === 'education' ? [] : entry.facts || [];
+    if (entry.facts && entry.facts.length && !results.length) {
       const dl = el('dl', 'ds-facts');
       for (const [k, v] of entry.facts) dl.append(el('dt', null, k), el('dd', null, v));
       body.append(dl);
     }
     if (entry.lede) body.append(el('p', 'ds-lede', entry.lede));
+    if (results.length) {
+      const dl = el('dl', 'ds-results');
+      for (const [k, v] of results) {
+        const pair = el('div');
+        pair.append(el('dt', null, k), el('dd', null, v));
+        dl.append(pair);
+      }
+      body.append(dl);
+      if (entry.bullets.length) body.append(el('div', 'ds-label', 'What I did'));
+    }
     if (entry.bullets.length) {
       const ul = el('ul', 'ds-bullets');
       for (const b of entry.bullets) ul.append(el('li', null, b));
@@ -400,7 +412,18 @@ export class Codex {
     const W = window.innerWidth;
     // nearest first (the stone being read before all), so when labels collide the nearer one wins
     const order = [...views].sort((a, b) => (a[0] === this.currentId ? -1 : b[0] === this.currentId ? 1 : a[1].dist - b[1].dist));
-    const placed = [];
+    // labels also give way to what sits in the top corners and to an open card (measured twice a second:
+    // reading it back every frame would cost a layout each time)
+    const now = performance.now();
+    if (!this.corners || now - this.cornersAt > 500) {
+      this.cornersAt = now;
+      [this.card, ...this.corners] = ['.dossier', '.brand', '.codex', '.menu-btn'].map((sel) => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        return { x0: r.left, x1: r.right, y0: r.top, y1: r.bottom };
+      });
+    }
+    const placed = [...this.corners];
+    if (this.isOpen) placed.push(this.card);
     for (const [id, v] of order) {
       const l = this.labels.get(id);
       if (l) {
@@ -409,9 +432,16 @@ export class Codex {
         const sx = Math.min(W - half - 4, Math.max(half + 4, v.sx));
         let target = v.alpha;
         if (target > 0.02) {
-          const r = { x0: sx - half, x1: sx + half, y0: v.sy - 52, y1: v.sy - 10 };
+          const r = { x0: sx - half, x1: sx + half, y0: v.sy - 60, y1: v.sy - 10 };
           if (placed.some((p) => r.x0 < p.x1 && r.x1 > p.x0 && r.y0 < p.y1 && r.y1 > p.y0)) target = 0;
           else placed.push(r);
+        }
+        // its button reads Open once you're there, and points the way until then
+        if (l.here !== v.here) {
+          l.here = v.here;
+          l.el.classList.toggle('here', v.here);
+          l.el.querySelector('.wl-go').textContent = v.here ? 'Open' : '';
+          l.w = l.el.offsetWidth;
         }
         l.vis = l.vis === undefined ? target : l.vis + (target - l.vis) * 0.2;
         const a = Math.round(l.vis * 100) / 100;

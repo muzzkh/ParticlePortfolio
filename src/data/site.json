@@ -3,8 +3,8 @@
   "profile": {
     "name": "Muzzamil Khan",
     "title": "Software Engineer",
-    "headline": "Computer Engineer",
-    "tagline": "Computer Engineer building reliable, AI-forward software at scale.",
+    "headline": "Software Engineer II at Geico",
+    "tagline": "Software engineer rebuilding legacy claims systems at Geico.",
     "links": [
       {
         "label": "muzzkprof@gmail.com",
@@ -16,7 +16,8 @@
         "href": "https://linkedin.com/in/muzzamil-khan/",
         "icon": "linkedin"
       }
-    ]
+    ],
+    "intro": "I rebuild legacy claims systems. My latest went from pilot to four states with zero P1 incidents."
   },
   "site": {
     "pdf": "Muzzamil_Khan_Resume.pdf"
@@ -34,10 +35,9 @@
       "period": "February 2026 – Present",
       "location": "",
       "bullets": [
-        "Led the end-to-end re-platforming of a legacy claims frontend in Flutter, owning the system architecture, technical RFC, and multi-quarter delivery roadmap adopted across the team.",
-        "Designed and rolled out an Azure Blob Storage–based deployment strategy, cutting cumulative passive build/deploy time by 300+ hours per year and unblocking parallel release trains.",
-        "Shipped 80+ features using an AI-first approach for the inaugural release, scaling the platform from pilot to four states with zero P1 incidents at launch.",
-        "Established frontend engineering standards (component architecture, state management, CI/CD) that the broader team has adopted as the baseline for new Flutter work."
+        "Designed and rolled out an Azure Blob Storage deployment strategy that cut passive build and deploy time and let release trains run in parallel.",
+        "Shipped 80+ features for the first release with an AI-first approach.",
+        "Set the frontend standards (component architecture, state management, CI/CD) the wider team now uses for new Flutter work."
       ],
       "tags": [
         "Flutter",
@@ -46,7 +46,22 @@
         "System design",
         "AI-first"
       ],
-      "tagsLabel": "Stack"
+      "tagsLabel": "Stack",
+      "summary": "Replacing a legacy claims frontend with a new Flutter platform. I led it end to end: the architecture, the RFC and a multi-quarter roadmap the team adopted.",
+      "facts": [
+        [
+          "States live, up from a pilot",
+          "4"
+        ],
+        [
+          "P1 incidents at launch",
+          "0"
+        ],
+        [
+          "Build and deploy hours saved a year",
+          "300+"
+        ]
+      ]
     },
     {
       "id": "geico-software-engineer-i",
@@ -56,11 +71,11 @@
       "period": "July 2024 – February 2026",
       "location": "",
       "bullets": [
-        "Led implementation of a React + TypeScript / Spring Boot vehicle damage intake application embedded in a C# host serving 40,000+ requests per day, owning API contracts, component design, and rollout.",
-        "Integrated structured damage data into a predictive ML pipeline that outputs estimated monetary loss per claim, directly informing downstream adjuster workflows.",
-        "Led the overhaul of the shop selection and appointment reservation flow, migrating from legacy ATLAS data to the Entegral (Enterprise) vendor integration, modernizing the data contract and reducing brittle legacy coupling.",
-        "Delivered 35+ features across the Damages and Scheduling claims applications and resolved 15+ production and pre-prod defects, materially reducing exception rates and improving reliability.",
-        "Drove an AI-first initiative to make existing claims applications MCP-ready, enabling LLM-driven tooling and automated workflows on top of internal services."
+        "Led the build of the intake app in React, TypeScript and Spring Boot, embedded in a C# host. Owned the API contracts, component design and rollout.",
+        "Fed structured damage data into an ML pipeline that estimates the monetary loss on each claim, which informs what adjusters do next.",
+        "Moved shop selection and appointments off legacy ATLAS data and onto the Entegral (Enterprise) integration, with a modern data contract and less brittle coupling.",
+        "Fixed production and pre-production defects across Damages and Scheduling, cutting exception rates.",
+        "Drove an AI-first push to make existing claims apps MCP-ready, so LLM tools and automated workflows can run on internal services."
       ],
       "tags": [
         "React",
@@ -70,7 +85,22 @@
         "ML pipeline",
         "MCP"
       ],
-      "tagsLabel": "Stack"
+      "tagsLabel": "Stack",
+      "summary": "Modernizing how vehicle damage gets into a claim and how repair appointments get booked. I led the damage intake app and the overhaul of shop selection and scheduling.",
+      "facts": [
+        [
+          "Requests a day through the host app",
+          "40,000+"
+        ],
+        [
+          "Features delivered",
+          "35+"
+        ],
+        [
+          "Defects resolved",
+          "15+"
+        ]
+      ]
     },
     {
       "id": "university-of-maryland-engineering-lab-lecture-teaching-fellow",
@@ -185,7 +215,8 @@
         "yaw": 0,
         "y": 0,
         "lift": true
-      }
+      },
+      "hidden": true
     },
     {
       "id": "skills",

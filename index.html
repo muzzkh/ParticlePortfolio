@@ -6,7 +6,7 @@
     <title>Muzzamil Khan — Software Engineer</title>
     <meta
       name="description"
-      content="Muzzamil Khan, Software Engineer. An interactive résumé: walk a procedurally generated desert and read each chapter from the circle of waystones."
+      content="Muzzamil Khan, Software Engineer II at Geico, rebuilds legacy claims systems. Read the work, or walk through it in a procedurally generated desert."
     />
     <!-- Only this site's own scripts run; no inline script, no plugins, no forms.
          Images may come from https (content can link them); fonts from Google Fonts. -->
@@ -22,7 +22,7 @@
     </style>
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Muzzamil Khan — Software Engineer" />
-    <meta property="og:description" content="An interactive résumé set in a procedurally generated desert. Walk the circle and read the waystones." />
+    <meta property="og:description" content="Software Engineer II at Geico, rebuilding legacy claims systems. An interactive résumé set in a procedurally generated desert." />
     <link rel="icon" type="image/svg+xml" href="./waystone.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -145,6 +145,20 @@
 
       <div id="toast" aria-live="polite"></div>
 
+      <!-- how to get about: shown for a while on first walking out -->
+      <div id="hint" class="hint">
+        <ul class="for-keys">
+          <li><b>WASD</b> or click to walk</li>
+          <li><b>Shift</b> to run</li>
+          <li><b>R</b> résumé index</li>
+        </ul>
+        <ul class="for-touch">
+          <li><b>Tap</b> or drag to walk</li>
+          <li><b>Double-tap</b> to run</li>
+          <li><b>Pinch</b> to zoom</li>
+        </ul>
+      </div>
+
       <!-- at a stone or a pad: what it is, and a button to open it -->
       <div id="prompt" class="prompt" aria-live="polite" inert>
         <div class="pr-text">
@@ -171,25 +185,15 @@
       <video id="introFilm" class="intro-film" muted playsinline preload="none" disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1">
         <source src="./intro.mp4" type="video/mp4" />
       </video>
+      <!-- the words are filled in from site.json when the page is built (src/build/introHtml.js) -->
       <div class="intro-inner">
-        <div class="eyebrow" id="introTitle">Computer Engineer</div>
+        <div class="eyebrow" id="introTitle"></div>
         <h1 id="introName">Muzzamil Khan</h1>
-        <p class="lede" id="introLede">Waystones stand in a circle in the deep desert, one for every chapter of the road so far. Walk round and read them.</p>
+        <p class="lede" id="introLede"></p>
         <div class="intro-actions">
-          <button id="enter" type="button">Enter the desert</button>
+          <button id="read" class="primary" type="button">Read my work</button>
+          <button id="enter" type="button">Explore the desert</button>
         </div>
-        <ul class="intro-keys for-keys">
-          <li><b>WASD</b> or click to walk</li>
-          <li><b>Shift</b> to run</li>
-          <li><b>R</b> résumé index</li>
-          <li><b>Space</b> to leap</li>
-        </ul>
-        <ul class="intro-keys for-touch">
-          <li><b>Tap</b> or drag to walk</li>
-          <li><b>Double-tap</b> to run</li>
-          <li><b>Pinch</b> to zoom</li>
-          <li><b>Twist</b> to turn the view</li>
-        </ul>
         <nav class="intro-links" id="introLinks" aria-label="Contact and downloads"></nav>
       </div>
     </section>

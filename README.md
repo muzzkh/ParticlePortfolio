@@ -14,7 +14,8 @@ Content is edited at [www.muzzamilkhan.com/management](https://www.muzzamilkhan.
 Browsers without WebGL get the intro screen with the PDF and contact links.
 The site opens no connections beyond its own files and Google Fonts, and the
 font stylesheet never holds up the page: where it is slow or blocked, the intro
-appears after at most two seconds with system fonts.
+appears after 0.6 seconds with system fonts. The intro's words are written into
+the page from `src/data/site.json` at build time (see `vite.config.ts`).
 
 ## Run it locally
 

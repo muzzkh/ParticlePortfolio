@@ -573,11 +573,11 @@ function entryPanel(ctx, id) {
       ),
     );
   }
-  if (kind === 'education' || (e.facts && e.facts.length)) {
+  if (kind === 'education' || kind === 'experience' || (e.facts && e.facts.length)) {
     out.push(
       section(
-        'Facts',
-        hint('Short label and value pairs, like GPA 3.7.'),
+        kind === 'education' ? 'Facts' : 'Results',
+        hint(kind === 'education' ? 'Short label and value pairs, like GPA 3.7.' : 'Up to three numbers, shown large under the lead-in, like P1 incidents at launch: 0.'),
         pairs(ctx, {
           items: e.facts || [],
           key: k('facts'),
@@ -587,7 +587,7 @@ function entryPanel(ctx, id) {
           read: (f) => [f[0], f[1]],
           write: (a, b) => [a, b],
           make: () => ['', ''],
-          addLabel: '+ Add a fact',
+          addLabel: kind === 'education' ? '+ Add a fact' : '+ Add a result',
         }),
       ),
     );

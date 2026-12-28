@@ -117,7 +117,7 @@ body[data-style]:not([data-style='dune']) .wl-org {
   text-shadow: inherit;
 }
 body[data-style]:not([data-style='dune']) .wl::before {
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--sheet-solid) 75%, transparent), transparent);
+  background: var(--sheet);
 
 }
 body[data-style]:not([data-style='dune']) input[type='range']::-webkit-slider-thumb {

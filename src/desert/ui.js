@@ -53,7 +53,11 @@ export class UI {
     // the ones that send you somewhere close the menu behind them
     for (const name of ['thumper', 'seed', 'arcade', 'atomics']) this.buttons[name].addEventListener('click', () => this.toggleMenu(false));
 
-    $('enter').addEventListener('click', () => handlers.enter());
+    // Before the desert is ready a press is only noted (in boot.js), and acted on below.
+    const start = { enter: handlers.enter, read: handlers.startReading };
+    for (const id of Object.keys(start)) {
+      $(id).addEventListener('click', () => document.body.classList.contains('ready') && start[id]());
+    }
     this.timeInput.addEventListener('input', () => handlers.time(parseFloat(this.timeInput.value)));
     this.buttons.thumper.addEventListener('click', () => handlers.thumper());
     this.buttons.sandwalk.addEventListener('click', () => handlers.sandwalk());
@@ -95,7 +99,9 @@ export class UI {
     const reveal = new MutationObserver(() => {
       if (!document.body.classList.contains('ready')) return;
       reveal.disconnect();
-      this.playFilm();
+      const pressed = document.body.dataset.start;
+      if (start[pressed]) start[pressed]();
+      else this.playFilm();
     });
     reveal.observe(document.body, { attributes: true, attributeFilter: ['class'] });
   }
@@ -209,6 +215,15 @@ export class UI {
     this.toastEl.textContent = msg;
     this.toastEl.classList.add('show');
     this.toastTimer = seconds;
+  }
+
+  // How to get about, once per visit: when the visitor first has the desert to themselves.
+  hint() {
+    if (this.hinted) return;
+    this.hinted = true;
+    const el = $('hint');
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), 10000);
   }
 
   fade(on) {

@@ -40,7 +40,6 @@ try {
     const lede = document.getElementById('introLede');
     lede.textContent = 'This résumé is an interactive desert, and your browser could not start WebGL. The PDF below has everything.';
     document.querySelector('.intro-actions').remove();
-    document.querySelector('.intro-keys').remove();
     document.getElementById('introLinks').append(...contactLinks({ profile: initialSite.profile, site: initialSite.site || {} }));
     document.body.classList.add('ready');
   }
@@ -201,6 +200,7 @@ function findSpawn() {
 let entered = false;
 const ui = new UI({
   enter: () => enterDesert(),
+  startReading: () => startReading(),
   time: (t) => setTimeOfDay(t),
   thumper: () => plantThumper(),
   sandwalk: () => toggleSandwalk(),
@@ -215,7 +215,7 @@ const ui = new UI({
 // The look of the desert (src/styles/): the visitor's pick, remembered between visits.
 const styles = createStyles({ post, renderer, scene, camera, atmos, terrain, ui, params, edit: EDIT });
 
-function enterDesert() {
+function enterDesert({ reading = false } = {}) {
   if (entered) return;
   entered = true;
   ui.enter();
@@ -229,9 +229,28 @@ function enterDesert() {
   cam.heightTarget = THREE.MathUtils.clamp((2 * (circleReach() + 2.5)) / aspect, 20, aspect < 0.75 ? 34 : 30);
   player.rhythm = 0;
   canvas.focus();
+  if (reading) return;
   setTimeout(() => {
-    if (!codex.found.size) ui.toast('The waystones are glowing. Follow the light.', 4);
+    ui.hint();
+    if (!codex.found.size) ui.toast('Each stone is a chapter of my work. Walk up to one and open it.', 5);
   }, 900);
+}
+
+// "Read my work" on the intro: straight to the first card, with Previous / Next turning
+// from card to card. The walker makes for each stone meanwhile, but nobody has to wait for
+// them. Closing the card ends it, and from then on cards open at their stones as usual.
+let touring = false;
+function startReading() {
+  if (entered || !entries.length) return;
+  enterDesert({ reading: true });
+  touring = true;
+  readEntry(entries[0]);
+}
+function readEntry(entry) {
+  const s = waystones.byId(entry.id);
+  if (!s) return;
+  openStone(s, 'tour');
+  headFor(s);
 }
 
 // ---------------------------------------------------------------------------
@@ -308,13 +327,22 @@ function selectStone(id) {
   // a card left open belongs to some other stone: put it away
   if (codex.isOpen && codex.currentId !== id) closeDossier();
   if (PHONE.matches) codex.toggleCollapsed(true);
+  if (headFor(s)) ui.toast(`Heading for ${s.entry.title}. Open it when you get there.`, 3);
+  else if (id === nearId) readHere(); // already standing at it
+}
+
+// Send the walker to a stone. False if they are there already.
+function headFor(s) {
   const d = Math.hypot(s.x - player.pos.x, s.z - player.pos.z);
-  if (d > s.wake) {
-    const p = waystones.approachPoint(s, player.pos.x, player.pos.z);
-    walkTo(p.x, p.z, d > 9);
-    travel = s;
-    ui.toast(`Heading for ${s.entry.title}. Open it when you get there.`, 3);
+  if (d <= s.wake) {
+    travel = null;
+    clickTarget = null;
+    return false;
   }
+  const p = waystones.approachPoint(s, player.pos.x, player.pos.z);
+  walkTo(p.x, p.z, d > 9);
+  travel = s;
+  return true;
 }
 
 function closeDossier() {
@@ -326,15 +354,21 @@ function closeDossier() {
   }
   codex.close();
   waystones.selectedId = null;
+  if (touring) {
+    touring = false;
+    ui.hint();
+  }
 }
 
 // Previous / Next: on to the stone before or after the one being read, headed for or
-// stood at.
+// stood at. When reading from the intro, its card opens straight away.
 function stepStone(dir) {
   const from = codex.currentId ?? (travel ? travel.entry.id : nearId);
   const i = entries.findIndex((e) => e.id === from);
   const n = entries.length;
-  selectStone(entries[i < 0 ? (dir > 0 ? 0 : n - 1) : (i + dir + n) % n].id);
+  const next = entries[i < 0 ? (dir > 0 ? 0 : n - 1) : (i + dir + n) % n];
+  if (touring) readEntry(next);
+  else selectStone(next.id);
 }
 
 function discover(s) {
@@ -346,7 +380,7 @@ function discover(s) {
   if (n === entries.length) {
     ui.toast('Every waystone found. The desert stirs…', 4);
     finaleTimer = 3.5;
-  } else {
+  } else if (!touring) {
     ui.toast(n === 1 ? 'A waystone wakes as you near it.' : `${n} of ${entries.length} waystones found.`, 3);
   }
 }
@@ -355,7 +389,8 @@ function discover(s) {
 function arriveAt(s) {
   if (travel === s) travel = null;
   // a card still open from the last stone would hide this one's prompt: put it away
-  if (codex.isOpen && codex.currentId !== s.entry.id) closeDossier();
+  // (but not when reading from the intro, where the card leads and the walker follows)
+  if (!touring && codex.isOpen && codex.currentId !== s.entry.id) closeDossier();
   if (!s.found) discover(s);
 }
 
@@ -396,7 +431,7 @@ function updateWaystones(dt, t, vr) {
       waystones.selectedId = null;
     }
   }
-  if (finaleTimer > 0) {
+  if (finaleTimer > 0 && !touring) {
     finaleTimer -= dt;
     if (finaleTimer <= 0) finale();
   }
@@ -721,8 +756,11 @@ window.addEventListener('keydown', (e) => {
   if (EDIT || isTyping(e)) return;
   if (e.target && e.target.type === 'range' && e.code.startsWith('Arrow')) return;
   if (!entered && (e.code === 'Enter' || e.code === 'Space')) {
+    // a button or link with the focus answers for itself
+    if (e.target.closest && e.target.closest('a, button')) return;
     e.preventDefault();
-    enterDesert();
+    if (document.body.classList.contains('ready')) enterDesert();
+    else document.body.dataset.start = 'enter';
     return;
   }
   // a game in progress takes the keys (sound and hide-the-interface still work)
@@ -1356,7 +1394,8 @@ function handleWormEvents() {
 function updateWorm(dt, t) {
   wormCooldown -= dt;
   // rhythmic walking on open sand calls a worm
-  if (entered && !worm.active && wormCooldown <= 0 && player.rhythm >= 0.999 && !onRock) {
+  // (not while someone is reading from the intro: they didn't choose the walk)
+  if (entered && !touring && !worm.active && wormCooldown <= 0 && player.rhythm >= 0.999 && !onRock) {
     worm.summon({ kind: 'player', x: player.pos.x, z: player.pos.z }, Math.random() * Math.PI * 2, 95);
   }
   if (worm.active && worm.state === 'approach' && worm.target.kind === 'player') {
@@ -1533,26 +1572,7 @@ function settleResolution(realDt) {
 function reveal() {
   if (startup.revealed) return;
   startup.revealed = true;
-  // Wait for the web fonts so text doesn't visibly swap, but never more than 2 s: the
-  // font stylesheet loads without blocking the page and may be slow or blocked.
-  Promise.race([fontsLoaded(), new Promise((r) => setTimeout(r, 2000))]).then(() => {
-    document.body.classList.add('ready');
-  });
-}
-function fontsLoaded() {
-  const link = document.getElementById('fonts');
-  const sheet =
-    !link || link.media === 'all'
-      ? Promise.resolve()
-      : new Promise((r) => {
-          link.addEventListener('load', r, { once: true });
-          link.addEventListener('error', r, { once: true });
-        });
-  return sheet.then(() =>
-    document.fonts
-      ? Promise.all(['700 20px Syncopate', '500 16px Barlow', 'italic 400 20px "Cormorant Garamond"'].map((f) => document.fonts.load(f).catch(() => null)))
-      : null,
-  );
+  document.body.classList.add('ready');
 }
 // Fade the scene up from the page colour once the page is revealed (body.ready, which
 // the inline fallback timer in index.html can also set).
